@@ -23,6 +23,8 @@
 
 ### Security
 
+
+- Bump vite to 8.4.3 (via lockfile refresh) to fix CVE-2026-140097 / GHSA-p4f5-76q4-ffq7 in the dev server (WYREAI-2194).
 - **Refresh the lockfile to clear every known advisory in the production
   dependency graph.** `npm audit --omit=dev` now reports none (it reported 3
   high-severity packages). Lockfile only, within the declared ranges: `@modelcontextprotocol/server`
