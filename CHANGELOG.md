@@ -230,6 +230,7 @@
   underlying endpoint (`GET /api/v2/ticketing/trigger/board`) responds 404,
   which some tenants do — including how to find a board ID via the NinjaOne
   web UI instead of a bare "Resource not found" error.
+- Release images are now signed with cosign keyless signing (Sigstore, GitHub OIDC), by digest. The release workflow pin moves to `WYRE-AI/reusable-workflows@4c8ca03`, and the caller grants `actions: read` where it was missing. See "Verifying the image" in the README.
 
 ### Fixed
 
