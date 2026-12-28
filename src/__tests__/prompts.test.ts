@@ -105,7 +105,7 @@ describe("prompts", () => {
     const text = (await renderAll()).get("patch-gaps")!.replace(/\s+/g, " ");
 
     expect(text).toContain("call ninjaone_patches_os_list with no severity filter, and classify each row by its own severity field");
-    expect(text).toContain("call ninjaone_patches_software_list with no impact filter, and count rows whose own impact field is CRITICAL");
+    expect(text).toContain("call ninjaone_patches_software_list with no impact filter. Check each row status before its impact");
     expect(text).toContain("Count a device as compliant only when every category above was read in full");
     expect(text).not.toContain("If both return zero rows");
   });
@@ -117,6 +117,24 @@ describe("prompts", () => {
     expect(text).toContain("stop and ask the user for the verified organization id");
     expect(text).toContain("do not widen to all organizations");
     expect(text).toContain("If it returns 50 or more organizations, the list may be incomplete");
+  });
+
+  it("separate rejected software patches and drop recovered OS install failures", async () => {
+    const text = (await renderAll()).get("patch-gaps")!.replace(/\s+/g, " ");
+
+    expect(text).toContain("Exclude rows whose status is REJECTED from the missing or actionable count");
+    expect(text).toContain("list rejected software patches separately, as step 2 does for OS patches");
+    expect(text).toContain("Drop a FAILED record when a later INSTALLED record exists for the same deviceId and the same patch");
+    expect(text).toContain("Count only failures that have no later INSTALLED record for that patch");
+  });
+
+  it("anchor patch-gaps compliance on the step 1 inventory snapshot", async () => {
+    const text = (await renderAll()).get("patch-gaps")!.replace(/\s+/g, " ");
+
+    expect(text).toContain("The inventory read in step 1 is the snapshot, and it is the compliance denominator");
+    expect(text).toContain("read the same inventory again");
+    expect(text).toContain("mark the affected device unknown rather than compliant");
+    expect(text).toContain("Do not change the denominator to the later inventory");
   });
 
   it("give patch-gaps the 30-day window as a date from the server clock", async () => {

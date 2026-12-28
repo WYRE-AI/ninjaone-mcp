@@ -67,7 +67,7 @@
   `ninjaone_devices_list` (which can narrow to one organization), stops and asks
   for a verified organization id when a named organization cannot be resolved
   from a complete `ninjaone_organizations_list` page, counts a device as
-  compliant only when every category was read in full for the same scope, and
+  compliant only when every category was read in full for the same scope, lists REJECTED software patches separately instead of counting them as missing, drops an OS install failure when a later successful install of the same patch exists for the same device, anchors the compliance denominator on the step 1 device snapshot and marks devices unknown when a later inventory read differs, and
   says to report tool errors instead of estimating counts. A new test fails
   if any prompt names a tool this server does not serve.
 - **`ninjaone_patches_os_installs_list` rejects a `status` outside its enum.**
