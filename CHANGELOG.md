@@ -60,9 +60,21 @@
   answer. The prompt now names the `ninjaone_patches_*` tools step by step,
   tells the model to follow `cursor` until `hasMore` is false before counting
   or calling a device stale, gives the 30-day window as a date from the server
-  clock, re-runs without a severity filter before calling anything compliant,
-  and says to report tool errors instead of estimating counts. A new test fails
+  clock, reads the OS and software patch reports without a severity or impact
+  filter and classifies each row by its own field (an unrecognised filter can
+  come back empty), builds the device inventory from
+  `ninjaone_organizations_devices` per organization instead of
+  `ninjaone_devices_list` (which can narrow to one organization), stops and asks
+  for a verified organization id when a named organization cannot be resolved
+  from a complete `ninjaone_organizations_list` page, counts a device as
+  compliant only when every category was read in full for the same scope, and
+  says to report tool errors instead of estimating counts. A new test fails
   if any prompt names a tool this server does not serve.
+- **`ninjaone_patches_os_installs_list` rejects a `status` outside its enum.**
+  `status` is advertised as `FAILED` or `INSTALLED`, but any non-empty string was
+  sent to NinjaOne. A value outside that list now returns an error naming the
+  allowed values before any request is made. Filters that declare no enum are
+  unchanged.
 
 - **The HTTP transport no longer exits on a malformed request (WYREAI-741).** The request
   target was parsed against the client-supplied `Host` header, and a value that does not parse

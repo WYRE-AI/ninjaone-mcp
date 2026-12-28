@@ -424,6 +424,27 @@ describe("Patches Domain Handler", () => {
       );
     });
 
+    it("rejects an OS install-history status outside FAILED or INSTALLED before calling NinjaOne", async () => {
+      const result = await patchesHandler.handleCall("ninjaone_patches_os_installs_list", {
+        status: "OTHER",
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain("status must be one of FAILED, INSTALLED");
+      expect(mockHttpRequest).not.toHaveBeenCalled();
+    });
+
+    it("accepts FAILED and INSTALLED for the OS install-history status", async () => {
+      for (const status of ["FAILED", "INSTALLED"]) {
+        mockHttpRequest.mockClear();
+        const result = await patchesHandler.handleCall("ninjaone_patches_os_installs_list", { status });
+        expect(result.isError).not.toBe(true);
+        expect(mockHttpRequest).toHaveBeenCalledWith("/api/v2/queries/os-patch-installs", {
+          params: { pageSize: 100, status },
+        });
+      }
+    });
+
     it("rejects a non-string filter value without calling NinjaOne", async () => {
       const result = await patchesHandler.handleCall("ninjaone_patches_os_list", {
         severity: 3,

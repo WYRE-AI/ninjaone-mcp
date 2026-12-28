@@ -245,6 +245,10 @@ function filterParams(
     if (typeof value !== "string" || value === "") {
       return { error: `${key} must be a non-empty string.` };
     }
+    const allowed = report.filters[key]?.enum;
+    if (allowed && !allowed.includes(value)) {
+      return { error: `${key} must be one of ${allowed.join(", ")}, got "${value}".` };
+    }
     if (DATE_FILTERS.has(key)) {
       const seconds = epochSeconds(value);
       if (seconds === undefined) {

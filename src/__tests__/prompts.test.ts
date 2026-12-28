@@ -95,10 +95,28 @@ describe("prompts", () => {
 
     expect(text).toContain(
       "Paging applies to every step: for each ninjaone_patches_* call without device_id, and for " +
-        "ninjaone_organizations_devices and ninjaone_devices_list, keep calling with the returned " +
-        "cursor while hasMore is true. Do not count missing patches (step 2) or failures (steps 3 " +
-        "and 4), or conclude a device has no row (step 6), until hasMore is false."
+        "ninjaone_organizations_devices, keep calling with the returned cursor while hasMore is true. " +
+        "Do not count missing patches (step 2) or failures (steps 3 and 4), or conclude a device has " +
+        "no row (step 6), until hasMore is false."
     );
+  });
+
+  it("make patch-gaps read unfiltered patch reports and classify rows by their own severity or impact", async () => {
+    const text = (await renderAll()).get("patch-gaps")!.replace(/\s+/g, " ");
+
+    expect(text).toContain("call ninjaone_patches_os_list with no severity filter, and classify each row by its own severity field");
+    expect(text).toContain("call ninjaone_patches_software_list with no impact filter, and count rows whose own impact field is CRITICAL");
+    expect(text).toContain("Count a device as compliant only when every category above was read in full");
+    expect(text).not.toContain("If both return zero rows");
+  });
+
+  it("keep patch-gaps on one scope and stop when an organization cannot be verified", async () => {
+    const text = (await renderAll()).get("patch-gaps")!.replace(/\s+/g, " ");
+
+    expect(text).toContain("Do not use ninjaone_devices_list for the inventory");
+    expect(text).toContain("stop and ask the user for the verified organization id");
+    expect(text).toContain("do not widen to all organizations");
+    expect(text).toContain("If it returns 50 or more organizations, the list may be incomplete");
   });
 
   it("give patch-gaps the 30-day window as a date from the server clock", async () => {
