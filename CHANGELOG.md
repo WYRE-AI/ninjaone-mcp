@@ -38,6 +38,20 @@
   `PRODUCT`, `INFO`), so `type=COMMENT` returns just the conversation instead of
   the full activity feed.
 
+### Security
+
+
+- Upgrade busybox in the container image to 1.38.0-r13 or later (`apk upgrade --no-cache busybox busybox-binsh` in the runtime stage). This clears CVE-2026-124747 (high), CVE-2026-38753 and CVE-2026-38755 (medium), and CVE-2025-60876 (low), which the `node:26-alpine` base still ships as busybox 1.38.0-r9.
+- Bump vite to 8.4.3 (via lockfile refresh) to fix CVE-2026-140097 / GHSA-p4f5-76q4-ffq7 in the dev server (WYREAI-2194).
+- **Refresh the lockfile to clear every known advisory in the production
+  dependency graph.** `npm audit --omit=dev` now reports none (it reported 3
+  high-severity packages). Lockfile only, within the declared ranges: `@modelcontextprotocol/server`
+  2.3.1 (GHSA-jm63-cq47-j5jp, shared transport or server instances delivered
+  one HTTP client's messages to another; GHSA-46jr-4wx8-v453; GHSA-rvq5-wwqv-78pq),
+  `@modelcontextprotocol/core` 2.3.1 (one copy instead of two),
+  `@modelcontextprotocol/node` 2.1.1, `@hono/node-server` 1.19.17 and `hono`
+  4.13.13.
+
 ### Fixed
 
 - **The `patch-gaps` prompt asked for data no tool returned.** It told the model
@@ -49,6 +63,15 @@
   clock, re-runs without a severity filter before calling anything compliant,
   and says to report tool errors instead of estimating counts. A new test fails
   if any prompt names a tool this server does not serve.
+
+- **The HTTP transport no longer exits on a malformed request (WYREAI-741).** The request
+  target was parsed against the client-supplied `Host` header, and a value that does not parse
+  (or a target such as `//`) threw inside the request listener before authentication. The
+  target is now parsed against a fixed base, so `Host` is no longer consulted, and a target
+  that still cannot be parsed gets a `400` JSON response while the server keeps running.
+
+- **Accept the Japan (`jp`) NinjaOne instance.** `NINJAONE_REGION` / `X-Ninja-Region` now recognize `jp` (`https://jp.ninjarmm.com`) alongside `us`, `us2`, `eu`, `oc`, `ca`, and `fed`. The client is still constructed with an explicit `baseUrl`, so this does not depend on a new `@wyre-ai/node-ninjaone` release.
+
 - **Cloudflare Workers `/mcp` returned HTTP 500 on every request.** `bindServerRef`
   called `AsyncLocalStorage.enterWith()`, which workerd's `node:async_hooks`
   does not implement (`asyncLocalStorage.enterWith() is not implemented`).
@@ -241,6 +264,7 @@
   underlying endpoint (`GET /api/v2/ticketing/trigger/board`) responds 404,
   which some tenants do — including how to find a board ID via the NinjaOne
   web UI instead of a bare "Resource not found" error.
+- Release images are now signed with cosign keyless signing (Sigstore, GitHub OIDC), by digest. The release workflow pin moves to `WYRE-AI/reusable-workflows@4c8ca03`, and the caller grants `actions: read` where it was missing. See "Verifying the image" in the README.
 
 ### Fixed
 

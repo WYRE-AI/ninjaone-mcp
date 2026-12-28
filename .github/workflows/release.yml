@@ -16,13 +16,14 @@ on:
 jobs:
   release:
     permissions:
+      actions: read # security job: SARIF upload reads workflow-run metadata
       contents: write
       issues: write
       pull-requests: write
       packages: write
       id-token: write
       security-events: write
-    uses: WYRE-AI/reusable-workflows/.github/workflows/mcp-server-release.yml@2b0b056bd7544937e5cbd56cf2e1ff8a180a411f
+    uses: WYRE-AI/reusable-workflows/.github/workflows/mcp-server-release.yml@4c8ca0362e784d01f7ad262ecd09132f8484f0e1
     with:
       server-name: ninjaone-mcp
       image-name: ghcr.io/wyre-ai/ninjaone-mcp

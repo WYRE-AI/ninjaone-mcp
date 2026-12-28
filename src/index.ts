@@ -20,7 +20,7 @@
  * Credentials are provided via environment variables:
  * - NINJAONE_CLIENT_ID
  * - NINJAONE_CLIENT_SECRET
- * - NINJAONE_REGION (us, eu, oc, ca, us2, fed)
+ * - NINJAONE_REGION (us, eu, oc, ca, us2, fed, jp)
  *
  * Or via gateway headers (when AUTH_MODE=gateway):
  * - X-Ninja-Client-ID
@@ -211,7 +211,17 @@ export async function startHttpTransport(): Promise<HttpServer> {
   });
 
   const httpServer = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+    // Only the path is used, so parse against a fixed base rather than the
+    // client-supplied Host header. A target that still cannot be parsed (e.g. "//")
+    // must answer 400, never throw out of the listener.
+    let url: URL;
+    try {
+      url = new URL(req.url || "/", 'http://localhost');
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Bad request' }));
+      return;
+    }
 
     // Health endpoint - shallow, unauthenticated liveness probe.
     // Must NOT call getCredentials() or any upstream: in gateway mode
