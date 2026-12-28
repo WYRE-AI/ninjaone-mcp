@@ -2,6 +2,23 @@
 
 ### Added
 
+- **Read-only `patches` domain.** Four tools over NinjaOne's patch reports, which
+  `@wyre-ai/node-ninjaone` does not implement. Each tool reads the fleet-wide
+  report, or one device's report when `device_id` is given:
+  `ninjaone_patches_os_list` (`GET /v2/queries/os-patches`,
+  `GET /v2/device/{id}/os-patches`), `ninjaone_patches_software_list`
+  (`GET /v2/queries/software-patches`, `GET /v2/device/{id}/software-patches`),
+  `ninjaone_patches_os_installs_list` (`GET /v2/queries/os-patch-installs`,
+  `GET /v2/device/{id}/os-patch-installs`) and
+  `ninjaone_patches_software_installs_list`
+  (`GET /v2/queries/software-patch-installs`,
+  `GET /v2/device/{id}/software-patch-installs`). Fleet-wide reports are paged
+  with `cursor`/`hasMore`. `organization_id` sends `df=org=<id>` and also checks
+  rows against the organization's device list. `installed_after` /
+  `installed_before` take a strict ISO-8601 date or date-time and are sent as
+  Unix epoch seconds. A response in an unexpected shape is returned as an
+  error rather than as zero patches. The `monitoring` scope is enough. Patch
+  scan/apply are not exposed.
 - **Six ticketing discovery tools.** `ninjaone_tickets_forms_list` and
   `ninjaone_tickets_form_get` (`GET /api/v2/ticketing/ticket-form[/{id}]`),
   `ninjaone_tickets_statuses_list` (`GET /api/v2/ticketing/statuses`),
@@ -36,6 +53,28 @@
   4.13.13.
 
 ### Fixed
+
+- **The `patch-gaps` prompt asked for data no tool returned.** It told the model
+  to "filter for devices that have pending or failed critical/important
+  patches", but no tool exposed patch data, so the model could only invent the
+  answer. The prompt now names the `ninjaone_patches_*` tools step by step,
+  tells the model to follow `cursor` until `hasMore` is false before counting
+  or calling a device stale, gives the 30-day window as a date from the server
+  clock, reads the OS and software patch reports without a severity or impact
+  filter and classifies each row by its own field (an unrecognised filter can
+  come back empty), builds the device inventory from
+  `ninjaone_organizations_devices` per organization instead of
+  `ninjaone_devices_list` (which can narrow to one organization), stops and asks
+  for a verified organization id when a named organization cannot be resolved
+  from a complete `ninjaone_organizations_list` page, counts a device as
+  compliant only when every category was read in full for the same scope, lists REJECTED software patches separately instead of counting them as missing, drops an OS or software install failure when a later successful install of the same patch exists for the same device, reads the organization device list before a fleet-wide patch report page so a failed lookup cannot consume a page, anchors the compliance denominator on the step 1 device snapshot and marks devices unknown when a later inventory read differs, and
+  says to report tool errors instead of estimating counts. A new test fails
+  if any prompt names a tool this server does not serve.
+- **`ninjaone_patches_os_installs_list` rejects a `status` outside its enum.**
+  `status` is advertised as `FAILED` or `INSTALLED`, but any non-empty string was
+  sent to NinjaOne. A value outside that list now returns an error naming the
+  allowed values before any request is made. Filters that declare no enum are
+  unchanged.
 
 - **The HTTP transport no longer exits on a malformed request (WYREAI-741).** The request
   target was parsed against the client-supplied `Host` header, and a value that does not parse
