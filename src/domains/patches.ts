@@ -345,17 +345,24 @@ async function handleCall(
 
   const path = `/api/v2/queries/${report.endpoint}`;
   const client = await getClient();
+
+  // Read the organization's devices before the report request. The report
+  // request can advance NinjaOne's server-side cursor, and if the lookup ran
+  // after it and failed, the error would carry no next cursor. A retry with
+  // the cursor from before that page could then return the following page,
+  // and the rows of the failed read would be missing without an error.
+  const orgDevices = orgId !== undefined ? await organizationDeviceIds(client, orgId) : undefined;
+
   logger.info(`API call: ${logName}`, { path, params: Object.keys(params) });
   const body = await sdkGet<unknown>(client, path, params);
   const page = (isEmptyBody(body) ? { results: [] } : body) as PatchQueryPage;
   if (!Array.isArray(page.results)) return unexpectedShape(path, "{ cursor, results }");
   const raw = page.results;
 
-  let patches = raw;
-  if (orgId !== undefined && raw.length > 0) {
-    const orgDevices = await organizationDeviceIds(client, orgId);
-    patches = raw.filter((row) => row.deviceId !== undefined && orgDevices.has(row.deviceId));
-  }
+  const patches =
+    orgDevices !== undefined
+      ? raw.filter((row) => row.deviceId !== undefined && orgDevices.has(row.deviceId))
+      : raw;
 
   // Keep paging until a page comes back empty or without a cursor, not just
   // until a short page: NinjaOne may cap pageSize below the requested limit,

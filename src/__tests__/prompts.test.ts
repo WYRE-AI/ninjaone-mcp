@@ -128,6 +128,17 @@ describe("prompts", () => {
     expect(text).toContain("Count only failures that have no later INSTALLED record for that patch");
   });
 
+  it("drop recovered software install failures the same way as recovered OS install failures", async () => {
+    const text = (await renderAll()).get("patch-gaps")!.replace(/\s+/g, " ");
+
+    expect(text).toContain("ninjaone_patches_software_installs_list with status FAILED, and again with status INSTALLED and no date bound");
+    expect(text).toContain("Drop a FAILED software record when a later INSTALLED record exists for the same deviceId and the same patch");
+    expect(text).toContain("match title together with productIdentifier, or title alone when productIdentifier is missing");
+    expect(text).toContain("Count only software failures that have no later INSTALLED record for that patch");
+    expect(text).toContain("mark that device unknown for failed software installs instead of counting the failure");
+    expect(text).not.toContain("ninjaone_patches_software_installs_list with status FAILED.");
+  });
+
   it("anchor patch-gaps compliance on the step 1 inventory snapshot", async () => {
     const text = (await renderAll()).get("patch-gaps")!.replace(/\s+/g, " ");
 

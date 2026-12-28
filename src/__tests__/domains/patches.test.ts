@@ -254,14 +254,50 @@ describe("Patches Domain Handler", () => {
       expect(body.scanned).toBe(3);
     });
 
-    it("skips the organization device lookup when the page is empty", async () => {
+    it("reads the organization devices before the cursor-advancing report request", async () => {
+      const order: string[] = [];
+      mockListByOrganization.mockImplementation(async () => {
+        order.push("devices");
+        return [{ id: 1 }, { id: 2 }];
+      });
+      mockHttpRequest.mockImplementation(async () => {
+        order.push("report");
+        return { cursor: { name: "c1" }, results: rows([1, 3]) };
+      });
+
+      const body = parse(
+        await patchesHandler.handleCall("ninjaone_patches_os_list", {
+          organization_id: 7,
+          cursor: "c0",
+        })
+      );
+
+      expect(order).toEqual(["devices", "report"]);
+      expect(body.patches.map((p: { deviceId: number }) => p.deviceId)).toEqual([1]);
+    });
+
+    it("does not read a report page when the organization device lookup fails", async () => {
+      mockListByOrganization.mockRejectedValue(new Error("organization devices unavailable"));
+
+      await expect(
+        patchesHandler.handleCall("ninjaone_patches_os_list", {
+          organization_id: 7,
+          cursor: "c0",
+        })
+      ).rejects.toThrow("organization devices unavailable");
+
+      // The page was never requested, so a retry with the same cursor reads it again.
+      expect(mockHttpRequest).not.toHaveBeenCalled();
+    });
+
+    it("still looks up the organization devices when the page is empty", async () => {
       mockHttpRequest.mockResolvedValue({ results: [] });
 
       const body = parse(
         await patchesHandler.handleCall("ninjaone_patches_os_list", { organization_id: 7 })
       );
 
-      expect(mockListByOrganization).not.toHaveBeenCalled();
+      expect(mockListByOrganization).toHaveBeenCalledTimes(1);
       expect(body).toMatchObject({ patches: [], count: 0, scanned: 0, hasMore: false });
     });
 
