@@ -9,7 +9,11 @@
  * HTTP entrypoints (see `mcp-server.ts`), so there is no second tool
  * implementation to maintain.
  *
- * Credentials are resolved per request, in order:
+ * Every /mcp request except OPTIONS preflight requires X-Gateway-S2S signed
+ * with CONDUIT_S2S_SECRET, regardless of AUTH_MODE. For local development only,
+ * MCP_ALLOW_INSECURE_DEV=1 permits an empty secret. Placeholders always fail.
+ *
+ * NinjaOne credentials and script policy depend on AUTH_MODE:
  * 1. Gateway headers (when AUTH_MODE=gateway) — identity only:
  *    - X-Ninja-Client-ID
  *    - X-Ninja-Client-Secret
@@ -28,13 +32,12 @@
  *      means scripts_run refuses outright on a client with no elicitation
  *      support, rather than silently falling back to confirm:true)
  *    - NINJAONE_ALLOW_SERVER_HELD_SCRIPT_EXECUTION (optional; literal
- *      "true" only). This Worker does not verify X-Gateway-S2S, so the flag
- *      cannot authorize env-mode script execution. Gateway mode is the
- *      authenticated path: the request must present X-Ninja-Client-ID and
- *      X-Ninja-Client-Secret. A client's elicitation answer is not that caller.
+ *      "true" only). The Worker still requires per-request NinjaOne
+ *      credentials for script execution, even on signed requests.
  *
- * `tools/list` and `initialize` work without credentials; only `tools/call`
- * requires them.
+ * In env mode, tools/list and initialize work without NinjaOne credentials.
+ * Gateway mode requires NinjaOne credentials on every MCP request.
+ * CORS echoes only exact origins listed in CORS_ALLOWED_ORIGINS.
  */
 import { createMcpHandler, type McpHttpHandler } from "@modelcontextprotocol/server";
 import {
@@ -42,6 +45,7 @@ import {
   resolveGatewayCredentials,
   buildCredentials,
 } from "./mcp-server.js";
+import { isKnownPlaceholderSecret, S2S_HEADER, verifyS2sHeader } from "./s2s-verify.js";
 
 export interface Env {
   NINJAONE_CLIENT_ID?: string;
@@ -51,28 +55,50 @@ export interface Env {
   NINJAONE_ALLOW_SELF_ATTESTED_CONFIRMATION?: string;
   NINJAONE_ALLOW_SERVER_HELD_SCRIPT_EXECUTION?: string;
   AUTH_MODE?: string;
+  CONDUIT_S2S_SECRET?: string;
+  MCP_ALLOW_INSECURE_DEV?: string;
+  CORS_ALLOWED_ORIGINS?: string;
   LOG_LEVEL?: string;
 }
 
+const MIN_S2S_SECRET_LENGTH = 32;
+
 const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
   "Access-Control-Allow-Headers":
-    "Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version, X-Ninja-Client-ID, X-Ninja-Client-Secret, X-Ninja-Region",
+    "Content-Type, Accept, Authorization, X-Gateway-S2S, Mcp-Session-Id, MCP-Protocol-Version, X-Ninja-Client-ID, X-Ninja-Client-Secret, X-Ninja-Region",
   "Access-Control-Expose-Headers": "Mcp-Session-Id",
 };
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+    headers: { "Content-Type": "application/json" },
   });
 }
 
-function withCors(res: Response): Response {
+function withCors(res: Response, request: Request, env: Env): Response {
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(CORS_HEADERS)) headers.set(k, v);
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  headers.delete("Access-Control-Allow-Origin");
+  const origin = request.headers.get("Origin");
+  if (
+    origin &&
+    origin !== "*" &&
+    env.CORS_ALLOWED_ORIGINS?.split(",").some((entry) => entry.trim() === origin)
+  ) {
+    headers.set("Access-Control-Allow-Origin", origin);
+
+  }
+  if (env.CORS_ALLOWED_ORIGINS?.trim() &&
+      !headers.get("Vary")?.split(",").some((value) => value.trim().toLowerCase() === "origin")) {
+    headers.append("Vary", "Origin");
+  }
+  return new Response(res.body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers,
+  });
 }
 
 /**
@@ -110,10 +136,7 @@ function getMcpHandler(env: Env): McpHttpHandler {
           allowedScriptIds: env.NINJAONE_ALLOWED_SCRIPT_IDS,
           allowSelfAttestedConfirmation: env.NINJAONE_ALLOW_SELF_ATTESTED_CONFIRMATION,
         },
-        // No S2S verifier on this entrypoint. Env-mode (server-held)
-        // script execution therefore has no authenticated caller and is
-        // refused. The opt-in flag is still parsed so the refusal reason
-        // matches Node, and so the flag cannot be mistaken for caller auth.
+        // Route signing does not opt the Worker into server-held script execution.
         s2sEnforced: false,
         allowServerHeldScriptExecution: env.NINJAONE_ALLOW_SERVER_HELD_SCRIPT_EXECUTION,
       }),
@@ -126,47 +149,67 @@ function getMcpHandler(env: Env): McpHttpHandler {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-
-    // CORS preflight
-    if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
-    }
-
-    // Shallow, unauthenticated liveness probe.
-    if (url.pathname === "/health" || url.pathname === "/healthz") {
-      return json({ status: "ok" });
-    }
-
-    if (url.pathname === "/mcp") {
-      const isGatewayMode = (env.AUTH_MODE ?? "env") === "gateway";
-
-      if (isGatewayMode) {
-        const { error } = resolveGatewayCredentials(
-          (name) => request.headers.get(name) ?? undefined
-        );
-        if (error) {
-          return json(
-            {
-              error: "Missing credentials",
-              message: error,
-              required: ["X-Ninja-Client-ID", "X-Ninja-Client-Secret"],
-              optional: ["X-Ninja-Region"],
-            },
-            401
-          );
-        }
-      }
-
-      // Per-request credential binding happens inside the factory (gateway
-      // mode reads the X-Ninja-* headers from ctx.requestInfo every request).
-      const response = await getMcpHandler(env).fetch(request);
-      return withCors(response);
-    }
-
-    return json(
-      { error: "Not found", endpoints: ["/mcp", "/health"] },
-      404
-    );
+    return withCors(await handleRequest(request, env), request, env);
   },
 };
+
+async function handleRequest(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+
+  // CORS preflight
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204 });
+  }
+
+  // Keep liveness probes open.
+  if (url.pathname === "/health" || url.pathname === "/healthz") {
+    return json({ status: "ok" });
+  }
+
+  if (url.pathname === "/mcp") {
+    const secret = env.CONDUIT_S2S_SECRET?.trim() ?? "";
+    if (
+      isKnownPlaceholderSecret(secret) ||
+      (secret.length > 0 && secret.length < MIN_S2S_SECRET_LENGTH) ||
+      (!secret && env.MCP_ALLOW_INSECURE_DEV !== "1")
+    ) {
+      return json({ error: "CONDUIT_S2S_SECRET is not configured with a real secret." }, 503);
+    }
+    if (secret && !verifyS2sHeader(request.headers.get(S2S_HEADER) ?? undefined, secret)) {
+      return json(
+        {
+          error:
+            "Missing or invalid X-Gateway-S2S header: this endpoint only accepts requests signed by the gateway.",
+        },
+        401
+      );
+    }
+
+    if (env.AUTH_MODE && env.AUTH_MODE !== "env" && env.AUTH_MODE !== "gateway") {
+      return json({ error: 'Invalid AUTH_MODE: expected "env" or "gateway".' }, 400);
+    }
+
+    const isGatewayMode = (env.AUTH_MODE ?? "env") === "gateway";
+
+    if (isGatewayMode) {
+      const { error } = resolveGatewayCredentials(
+        (name) => request.headers.get(name) ?? undefined
+      );
+      if (error) {
+        return json(
+          {
+            error: "Missing credentials",
+            message: error,
+            required: ["X-Ninja-Client-ID", "X-Ninja-Client-Secret"],
+            optional: ["X-Ninja-Region"],
+          },
+          401
+        );
+      }
+    }
+
+    return getMcpHandler(env).fetch(request);
+  }
+
+  return json({ error: "Not found", endpoints: ["/mcp", "/health"] }, 404);
+}

@@ -18,7 +18,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import worker, { type Env } from "../worker.js";
+import { signedWorkerFetch } from "./worker-signing.js";
+import type { Env } from "../worker.js";
 import { mcpJson, simulateWorkerdEnterWithGap, type WorkerdEnterWithGap } from "./helpers.js";
 
 interface CapturedConfig {
@@ -84,7 +85,7 @@ async function mcp(
   headers: Record<string, string>,
   env: Env = { AUTH_MODE: "gateway" }
 ): Promise<Response> {
-  return worker.fetch(
+  return signedWorkerFetch(
     new Request("http://worker.local/mcp", {
       method: "POST",
       headers: { ...MCP_HEADERS, ...headers },

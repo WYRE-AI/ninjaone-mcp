@@ -16,25 +16,55 @@ A Model Context Protocol (MCP) server for interacting with NinjaOne, featuring a
 >    ([classic token](https://github.com/settings/tokens/new?scopes=read:packages&description=ninjaone-mcp%20deploy)).
 >    Any GitHub account works — you do **not** need to be a member of the
 >    `wyre-ai` org to read its public packages.
-> 2. Add it as a build variable when prompted by the deploy flow:
->    - **Cloudflare Workers** → set a build variable named **`NODE_AUTH_TOKEN`** to your PAT
->      (Workers → Settings → Build → Variables and Secrets).
->    - **DigitalOcean App Platform** → set an encrypted env var named **`GITHUB_TOKEN`**
->      with scope **Build Time** to your PAT (the `.do/app.yaml` already declares it).
+> 2. On DigitalOcean App Platform, set the encrypted `GITHUB_TOKEN` variable
+>    declared in `.do/app.yaml` to your PAT with **Build Time** scope.
 
 [![Deploy to DO](https://www.deploytodo.com/do-btn-blue.svg)](https://cloud.digitalocean.com/apps/new?repo=https://github.com/WYRE-AI/ninjaone-mcp/tree/main)
 
-[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/WYRE-AI/ninjaone-mcp)
-
 > [!NOTE]
-> Both targets run the **full** MCP server. DigitalOcean builds the Docker image and
-> serves it over HTTP; Cloudflare Workers serves the same server via the SDK's Web
-> Standard Streamable HTTP transport (`src/worker.ts`). After deploying, set your
-> NinjaOne credentials as secrets — `NINJAONE_CLIENT_ID`, `NINJAONE_CLIENT_SECRET`,
-> and optionally `NINJAONE_REGION` — or set `AUTH_MODE=gateway` to take credentials
-> per-request from `X-Ninja-*` headers. HTTP also requires `CONDUIT_S2S_SECRET`
-> and a valid `X-Gateway-S2S` signature on `/mcp` (see [HTTP authentication](#http-authentication)).
-> The MCP endpoint is `/mcp`; `/health` is an unauthenticated liveness probe.
+> DigitalOcean builds the Docker image and serves MCP over HTTP. Configure
+> `CONDUIT_S2S_SECRET` as a runtime secret before starting the container.
+
+## Deployment models
+
+### Behind Conduit (supported)
+
+Behind Conduit, CONDUIT_S2S_SECRET is the per-vendor key Conduit issues, not a shared master secret.
+
+Conduit runs `ninjaone-mcp` as a container sidecar and calls it through the Conduit
+gateway. The gateway signs every `/mcp` request with `X-Gateway-S2S`. The sidecar
+receives its own `CONDUIT_S2S_SECRET`. This is the supported production path.
+
+### Self-hosted Node container (supported, with S2S)
+
+Set `MCP_TRANSPORT=http` and provide a real `CONDUIT_S2S_SECRET`. With
+`AUTH_MODE=gateway` (the image default), send `X-Ninja-Client-ID` and
+`X-Ninja-Client-Secret` on each request. With `AUTH_MODE=env`, configure
+`NINJAONE_CLIENT_ID`, `NINJAONE_CLIENT_SECRET` and optionally `NINJAONE_REGION`.
+Both modes require a valid [X-Gateway-S2S signature](#http-authentication)
+on every `/mcp` request.
+
+The Node HTTP server refuses to start if the secret is missing or a known
+placeholder. For local development only, `MCP_ALLOW_INSECURE_DEV=1` permits
+an empty secret and forces the listener onto `127.0.0.1`.
+
+### Self-hosted Cloudflare Worker (not supported for production)
+
+The Worker entry (`src/worker.ts`) requires `CONDUIT_S2S_SECRET` as a Worker
+secret. Every `/mcp` request except OPTIONS preflight must carry a valid
+`X-Gateway-S2S` header signed with that secret, including when `AUTH_MODE`
+defaults to `env`. A missing secret returns 503. A missing, invalid or expired
+signature returns 401. For local development only, `MCP_ALLOW_INSECURE_DEV=1`
+permits an empty secret. Known placeholders always return 503.
+
+By default the Worker sends no `Access-Control-Allow-Origin` header. Set
+`CORS_ALLOWED_ORIGINS` to a comma-separated list of exact origins to allow.
+The Deploy to Cloudflare button was removed because the deployment flow
+does not prompt for `CONDUIT_S2S_SECRET`.
+
+### Durable Objects
+
+This repo does not ship a Durable Object entry.
 
 ## Architecture
 
@@ -86,7 +116,7 @@ Copy [`.env.example`](.env.example) and set the variables below.
 | `MCP_HTTP_HOST` | No | Bind address when `MCP_TRANSPORT=http`. Defaults to `127.0.0.1`. Honored only when `CONDUIT_S2S_SECRET` is set. The container image sets `0.0.0.0`. |
 | `MCP_HTTP_PORT` | No | HTTP port. Defaults to `8080`. |
 
-`/health` and `/healthz` stay unauthenticated and do not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
+`/health` and `/healthz` are health checks (no credentials required) and do not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
 
 ### HTTP authentication
 

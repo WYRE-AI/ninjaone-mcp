@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect, beforeEach } from "vitest";
+import { signedWorkerFetch } from "./worker-signing.js";
 import worker, { type Env } from "../worker.js";
 import { mcpJson, simulateWorkerdEnterWithGap, type WorkerdEnterWithGap } from "./helpers.js";
 
@@ -16,7 +17,7 @@ const MCP_HEADERS = {
 };
 
 async function mcp(body: unknown, env: Env = {}): Promise<Response> {
-  return worker.fetch(
+  return signedWorkerFetch(
     new Request("http://worker.local/mcp", {
       method: "POST",
       headers: MCP_HEADERS,
@@ -49,8 +50,9 @@ describe("Cloudflare Worker entrypoint", () => {
       {}
     );
     expect(res.status).toBe(204);
-    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
     const allowHeaders = res.headers.get("Access-Control-Allow-Headers") ?? "";
+    expect(allowHeaders).toMatch(/x-gateway-s2s/i);
     expect(allowHeaders).not.toMatch(/x-ninja-allowed-script-ids/i);
     expect(allowHeaders).not.toMatch(/x-ninja-allow-self-attested-confirmation/i);
     expect(allowHeaders).not.toMatch(/x-ninja-scopes/i);
@@ -120,7 +122,7 @@ describe("Cloudflare Worker entrypoint", () => {
     const previous = process.env.NINJAONE_ALLOWED_SCRIPT_IDS;
     process.env.NINJAONE_ALLOWED_SCRIPT_IDS = "SCRIPT:1234";
     try {
-      const res = await worker.fetch(
+      const res = await signedWorkerFetch(
         new Request("http://worker.local/mcp", {
           method: "POST",
           headers: {
@@ -152,7 +154,7 @@ describe("Cloudflare Worker entrypoint", () => {
   });
 
   it("applies the Worker script allowlist binding in gateway mode", async () => {
-    const res = await worker.fetch(
+    const res = await signedWorkerFetch(
       new Request("http://worker.local/mcp", {
         method: "POST",
         headers: {
@@ -187,7 +189,7 @@ describe("Cloudflare Worker entrypoint", () => {
     const previous = process.env.NINJAONE_ALLOWED_SCRIPT_IDS;
     delete process.env.NINJAONE_ALLOWED_SCRIPT_IDS;
     try {
-      const res = await worker.fetch(
+      const res = await signedWorkerFetch(
         new Request("http://worker.local/mcp", {
           method: "POST",
           headers: MCP_HEADERS,
@@ -222,7 +224,7 @@ describe("Cloudflare Worker entrypoint", () => {
   });
 
   it("does not treat the server-held opt-in flag as caller authentication", async () => {
-    const res = await worker.fetch(
+    const res = await signedWorkerFetch(
       new Request("http://worker.local/mcp", {
         method: "POST",
         headers: MCP_HEADERS,

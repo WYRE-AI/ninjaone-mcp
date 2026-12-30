@@ -270,9 +270,9 @@ export function makeMcpServerFactory(options: {
   trustScriptPolicyHeaders?: boolean;
   scriptPolicy?: GatewayCredentialOptions["scriptPolicy"];
   /**
-   * True when this process rejects /mcp requests that fail
+   * True when script policy accepts the enforced
    * `X-Gateway-S2S` verification. An empty `CONDUIT_S2S_SECRET` is false.
-   * Workers have no S2S check, so they pass false.
+   * Workers require per-request NinjaOne credentials for scripts and pass false.
    */
   s2sEnforced?: boolean;
   /**
