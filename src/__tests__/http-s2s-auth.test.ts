@@ -131,6 +131,15 @@ afterEach(async () => {
 });
 
 describe("HTTP startup", () => {
+  it("refuses an unknown AUTH_MODE", async () => {
+    process.env.CONDUIT_S2S_SECRET = S2S_SECRET;
+    process.env.AUTH_MODE = "other";
+    const logs = captureStderr();
+    refuseExit();
+    await expect(startHttpTransport()).rejects.toThrow("process.exit:1");
+    expect(logs.text()).toContain("Invalid AUTH_MODE");
+  });
+
   it("refuses to start when CONDUIT_S2S_SECRET is empty", async () => {
     const logs = captureStderr();
     refuseExit();

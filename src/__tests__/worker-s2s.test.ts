@@ -100,3 +100,23 @@ describe("Worker CORS", () => {
     expect(res.headers.get(allowOrigin)).toBeNull();
   });
 });
+
+describe("configuration boundaries", () => {
+  it.each([undefined, "1"])("refuses short keys with flag %s", async (flag) => {
+    expect((await post({ CONDUIT_S2S_SECRET: "a".repeat(31), MCP_ALLOW_INSECURE_DEV: flag })).status).toBe(503);
+  });
+  it.each([undefined, "", "env"])("serves mode %s with minimum key", async (AUTH_MODE) => {
+    const key = "a".repeat(32);
+    expect((await post({ AUTH_MODE, CONDUIT_S2S_SECRET: key }, sign(key))).status).toBe(200);
+  });
+  it("rejects unknown modes after signing", async () => {
+    const env = { ...configured, AUTH_MODE: "other" };
+    expect((await post(env)).status).toBe(401);
+    expect((await post(env, sign())).status).toBe(400);
+  });
+  it.each([undefined, "https://denied.example"])("varies for origin %s", async (Origin) => {
+    const res = await worker.fetch(new Request("https://worker.local/health", { headers: Origin ? { Origin } : {} }), { CORS_ALLOWED_ORIGINS: origin });
+    expect(res.headers.get("Vary")).toBe("Origin");
+    expect(res.headers.get(allowOrigin)).toBeNull();
+  });
+});

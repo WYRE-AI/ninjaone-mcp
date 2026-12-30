@@ -136,6 +136,10 @@ export async function startHttpTransport(): Promise<HttpServer> {
   const s2sSecret = resolveHttpS2sSecret();
   const port = parseInt(process.env.MCP_HTTP_PORT || "8080", 10);
   const host = resolveListenHost(s2sSecret);
+  if (process.env.AUTH_MODE && !["env", "gateway"].includes(process.env.AUTH_MODE)) {
+    logger.error('Invalid AUTH_MODE: expected "env" or "gateway".');
+    process.exit(1);
+  }
   const isGatewayMode = process.env.AUTH_MODE === "gateway";
 
   // A scope mismatch (or any other OAuth-level rejection) is otherwise silent
