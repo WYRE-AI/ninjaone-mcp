@@ -50,6 +50,7 @@ import { preflightAuthCheck } from "./utils/client.js";
 import { logger } from "./utils/logger.js";
 import { isKnownPlaceholderSecret, verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
 
+const MIN_S2S_SECRET_LENGTH = 32;
 const LOOPBACK_HOST = "127.0.0.1";
 
 function isLoopbackBindHost(host: string): boolean {
@@ -64,7 +65,7 @@ function headerValue(value: string | string[] | undefined): string | undefined {
 /**
  * Secret for X-Gateway-S2S on /mcp. Read at HTTP startup, not module load.
  * Empty is fail-closed: the process exits unless MCP_ALLOW_INSECURE_DEV=1.
- * A known placeholder always exits, including when that flag is set.
+ * A placeholder or short non-empty secret always exits, including when that flag is set.
  * The secret value is never written to logs.
  */
 function resolveHttpS2sSecret(): string {
@@ -74,6 +75,14 @@ function resolveHttpS2sSecret(): string {
       "Refusing to start HTTP transport: CONDUIT_S2S_SECRET is a known placeholder. " +
         "Generate a real secret with `openssl rand -hex 32` and set CONDUIT_S2S_SECRET to that value. " +
         "MCP_ALLOW_INSECURE_DEV does not permit placeholder secrets."
+    );
+    process.exit(1);
+  }
+
+  if (secret && secret.length < MIN_S2S_SECRET_LENGTH) {
+    logger.error(
+      `Refusing to start HTTP transport: CONDUIT_S2S_SECRET is shorter than ${MIN_S2S_SECRET_LENGTH} characters. ` +
+        "Generate a real secret with `openssl rand -hex 32`."
     );
     process.exit(1);
   }
