@@ -44,8 +44,9 @@ Set `MCP_TRANSPORT=http` and provide a real `CONDUIT_S2S_SECRET`. With
 Both modes require a valid [X-Gateway-S2S signature](#http-authentication)
 on every `/mcp` request.
 
-The Node HTTP server refuses to start if the secret is missing or a known
-placeholder. For local development only, `MCP_ALLOW_INSECURE_DEV=1` permits
+The Node HTTP server refuses to start if the secret is missing, a known
+placeholder, or shorter than 32 characters after trimming whitespace.
+For local development only, `MCP_ALLOW_INSECURE_DEV=1` permits
 an empty secret and forces the listener onto `127.0.0.1`.
 
 ### Self-hosted Cloudflare Worker (not supported for production)
@@ -111,8 +112,8 @@ Copy [`.env.example`](.env.example) and set the variables below.
 | `NINJAONE_SCOPES` | No | OAuth scopes to request. Defaults to `monitoring,management`. Set this if your API app is granted a narrower set — see [OAuth scopes](#oauth-scopes) |
 | `MCP_TRANSPORT` | No | `stdio` (default) or `http` |
 | `AUTH_MODE` | No | `gateway` (Docker image and Compose default) or `env`. Gateway mode requires `X-Ninja-Client-ID` and `X-Ninja-Client-Secret` on each `/mcp` request and never falls back to `NINJAONE_*`. `env` uses those variables only after S2S auth succeeds. |
-| `CONDUIT_S2S_SECRET` | Yes for HTTP | Service-to-service secret. The HTTP server logs an error and exits non-zero when this is empty or a known placeholder. Compose will not start without it. Never commit a real value. Generate one with `openssl rand -hex 32`. |
-| `MCP_ALLOW_INSECURE_DEV` | No | Set to exactly `1` only for local development to start HTTP without `CONDUIT_S2S_SECRET`. The process logs a warning, does not enforce `X-Gateway-S2S`, and binds `127.0.0.1` only. A known placeholder secret is still refused. |
+| `CONDUIT_S2S_SECRET` | Yes for HTTP | Service-to-service secret of at least 32 characters after trimming whitespace. The HTTP server logs an error and exits non-zero when this is empty or a known placeholder. Compose will not start without it. Never commit a real value. Generate one with `openssl rand -hex 32`. |
+| `MCP_ALLOW_INSECURE_DEV` | No | Set to exactly `1` only for local development to start HTTP without `CONDUIT_S2S_SECRET`. The process logs a warning, does not enforce `X-Gateway-S2S`, and binds `127.0.0.1` only. Placeholders and short non-empty secrets are still refused. |
 | `MCP_HTTP_HOST` | No | Bind address when `MCP_TRANSPORT=http`. Defaults to `127.0.0.1`. Honored only when `CONDUIT_S2S_SECRET` is set. The container image sets `0.0.0.0`. |
 | `MCP_HTTP_PORT` | No | HTTP port. Defaults to `8080`. |
 

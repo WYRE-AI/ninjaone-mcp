@@ -17,7 +17,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { startHttpTransport } from "../index.js";
 import { mcpJson } from "./helpers.js";
 
-const S2S_SECRET = "s2s-do-not-log-7f3a";
+const S2S_SECRET = "s2s-do-not-log-7f3a-123456789abc";
 const ENV_CLIENT_ID = "env-client-id-must-not-be-used";
 const ENV_CLIENT_SECRET = "env-secret-must-not-be-used";
 
@@ -179,6 +179,27 @@ describe("HTTP startup", () => {
     }
   );
 
+  it.each([false, true])(
+    "refuses a 31-character secret after trimming (insecure dev enabled: %s)",
+    async (allowDev) => {
+      const shortSecret = "s".repeat(31);
+      process.env.CONDUIT_S2S_SECRET = allowDev ? ` ${shortSecret} ` : shortSecret;
+      if (allowDev) process.env.MCP_ALLOW_INSECURE_DEV = "1";
+      const logs = captureStderr();
+      refuseExit();
+
+      await expect(startHttpTransport()).rejects.toThrow("process.exit:1");
+      expect(logs.text()).toContain("CONDUIT_S2S_SECRET is shorter than 32 characters");
+      expect(logs.text()).not.toContain(shortSecret);
+    }
+  );
+
+  it("starts with a 32-character secret", async () => {
+    process.env.CONDUIT_S2S_SECRET = "s".repeat(32);
+    const server = await listen();
+    expect(server.address).toBe("127.0.0.1");
+  });
+
   it("allows startup with a warning when MCP_ALLOW_INSECURE_DEV=1 and binds 127.0.0.1", async () => {
     process.env.MCP_ALLOW_INSECURE_DEV = "1";
     delete process.env.MCP_HTTP_HOST;
@@ -255,7 +276,7 @@ describe("HTTP /mcp authentication", () => {
     const invalid = await fetch(`http://127.0.0.1:${server.port}/mcp`, {
       method: "POST",
       headers: mcpHeaders({
-        "x-gateway-s2s": mintS2sHeader("wrong-secret"),
+        "x-gateway-s2s": mintS2sHeader("wrong-secret".repeat(3)),
         "x-ninja-client-id": "header-client-id",
         "x-ninja-client-secret": "header-client-secret",
       }),
