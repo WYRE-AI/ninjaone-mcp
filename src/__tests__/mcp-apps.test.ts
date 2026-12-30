@@ -11,7 +11,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import worker, { type Env } from "../worker.js";
+import { signedWorkerFetch } from "./worker-signing.js";
+import type { Env } from "../worker.js";
 import {
   applyBrandInjection,
   buildAlertCard,
@@ -53,7 +54,7 @@ const CREDS_ENV: Env = {
 };
 
 async function mcp(body: unknown, env: Env = {}): Promise<Response> {
-  return worker.fetch(
+  return signedWorkerFetch(
     new Request("http://worker.local/mcp", {
       method: "POST",
       headers: MCP_HEADERS,
