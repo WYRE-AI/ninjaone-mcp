@@ -19,8 +19,10 @@ A Model Context Protocol (MCP) server for interacting with NinjaOne, featuring a
 > 2. Add it as a build variable when prompted by the deploy flow:
 >    - **Cloudflare Workers** → set a build variable named **`NODE_AUTH_TOKEN`** to your PAT
 >      (Workers → Settings → Build → Variables and Secrets).
->    - **DigitalOcean App Platform** → set an encrypted env var named **`GITHUB_TOKEN`**
->      with scope **Build Time** to your PAT (the `.do/app.yaml` already declares it).
+>    - **DigitalOcean App Platform** → the Docker build now requires a BuildKit secret
+>      named `npmrc` containing the GitHub Packages registry configuration and a token
+>      with the `read:packages` scope. The `GITHUB_TOKEN` build variable in `.do/app.yaml`
+>      no longer authenticates this build.
 
 [![Deploy to DO](https://www.deploytodo.com/do-btn-blue.svg)](https://cloud.digitalocean.com/apps/new?repo=https://github.com/WYRE-AI/ninjaone-mcp/tree/main)
 

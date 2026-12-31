@@ -5,7 +5,6 @@ FROM node:26-alpine AS builder
 ARG VERSION="unknown"
 ARG COMMIT_SHA="unknown"
 ARG BUILD_DATE="unknown"
-ARG GITHUB_TOKEN
 
 # Set working directory
 WORKDIR /app
@@ -14,10 +13,8 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install dependencies with GitHub Packages auth
-RUN echo "@wyre-ai:registry=https://npm.pkg.github.com" > .npmrc && \
-    echo "//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}" >> .npmrc && \
-    npm ci --ignore-scripts && \
-    rm -f .npmrc
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=true \
+    npm ci --ignore-scripts
 
 # Copy source code
 COPY . .
