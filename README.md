@@ -5,8 +5,15 @@ A Model Context Protocol (MCP) server for interacting with NinjaOne, featuring a
 
 ## One-Click Deployment
 
+> [!NOTE]
+> **DigitalOcean App Platform** deploys the prebuilt release image
+> `ghcr.io/wyre-ai/ninjaone-mcp:latest`. The image is public, so no GitHub token or
+> registry credentials are needed. App Platform does not automatically redeploy
+> from GitHub Container Registry when a new image is pushed; manually redeploy the
+> app to pick up a newer release.
+
 > [!IMPORTANT]
-> **Before you click:** this server depends on `@wyre-ai/node-ninjaone`,
+> **Before deploying to Cloudflare Workers:** this server depends on `@wyre-ai/node-ninjaone`,
 > which is hosted on the **GitHub Packages** npm registry. GitHub Packages has no
 > anonymous access — even though the package is public, every `npm install` needs a
 > token. The cloud builder runs `npm install` for you, so you must give it one, or
@@ -16,25 +23,30 @@ A Model Context Protocol (MCP) server for interacting with NinjaOne, featuring a
 >    ([classic token](https://github.com/settings/tokens/new?scopes=read:packages&description=ninjaone-mcp%20deploy)).
 >    Any GitHub account works — you do **not** need to be a member of the
 >    `wyre-ai` org to read its public packages.
-> 2. Add it as a build variable when prompted by the deploy flow:
->    - **Cloudflare Workers** → set a build variable named **`NODE_AUTH_TOKEN`** to your PAT
->      (Workers → Settings → Build → Variables and Secrets).
->    - **DigitalOcean App Platform** → set an encrypted env var named **`GITHUB_TOKEN`**
->      with scope **Build Time** to your PAT (the `.do/app.yaml` already declares it).
+> 2. Set a build variable named **`NODE_AUTH_TOKEN`** to your PAT
+>    (Workers → Settings → Build → Variables and Secrets).
 
 [![Deploy to DO](https://www.deploytodo.com/do-btn-blue.svg)](https://cloud.digitalocean.com/apps/new?repo=https://github.com/WYRE-AI/ninjaone-mcp/tree/main)
 
 [![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/WYRE-AI/ninjaone-mcp)
 
 > [!NOTE]
-> Both targets run the **full** MCP server. DigitalOcean builds the Docker image and
-> serves it over HTTP; Cloudflare Workers serves the same server via the SDK's Web
+> Both targets run the **full** MCP server. DigitalOcean deploys the prebuilt image
+> `ghcr.io/wyre-ai/ninjaone-mcp:latest` and serves it over HTTP; Cloudflare Workers serves the same server via the SDK's Web
 > Standard Streamable HTTP transport (`src/worker.ts`). After deploying, set your
 > NinjaOne credentials as secrets — `NINJAONE_CLIENT_ID`, `NINJAONE_CLIENT_SECRET`,
 > and optionally `NINJAONE_REGION` — or set `AUTH_MODE=gateway` to take credentials
 > per-request from `X-Ninja-*` headers. HTTP also requires `CONDUIT_S2S_SECRET`
 > and a valid `X-Gateway-S2S` signature on `/mcp` (see [HTTP authentication](#http-authentication)).
 > The MCP endpoint is `/mcp`; `/health` is an unauthenticated liveness probe.
+
+Docker images built directly from source require a BuildKit secret named `npmrc`
+containing your GitHub Packages registry configuration and a token with the
+`read:packages` scope:
+
+```bash
+docker build --secret id=npmrc,src=/path/to/npmrc -t ninjaone-mcp .
+```
 
 ## Architecture
 

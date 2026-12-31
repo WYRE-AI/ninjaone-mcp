@@ -62,3 +62,5 @@ vitest.config.ts
 docker-compose.yml
 wrangler.json
 .do
+.npmrc
+**/.npmrc
