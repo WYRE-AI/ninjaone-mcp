@@ -40,6 +40,30 @@ A Model Context Protocol (MCP) server for interacting with NinjaOne, featuring a
 > and a valid `X-Gateway-S2S` signature on `/mcp` (see [HTTP authentication](#http-authentication)).
 > The MCP endpoint is `/mcp`; `/health` is an unauthenticated liveness probe.
 
+**Existing DigitalOcean apps:** Apps created from the old spec built from source using a `GITHUB_TOKEN` build variable. That build variable is no longer used, and rebuilds of those apps will now fail. Update your app spec by removing the service's `github` and `dockerfile_path` settings and adding the following image source, or redeploy using the **Deploy to DO** button above. You can then remove the old `GITHUB_TOKEN` build variable.
+
+```yaml
+image:
+  registry_type: GHCR
+  registry: wyre-ai
+  repository: ninjaone-mcp
+  tag: latest
+```
+
+**Pinning the DigitalOcean image:** The deploy spec (`.do/app.yaml`) uses `latest` by default. For production, we recommend pinning to a specific release. Set `tag:` to a release tag, for example:
+
+```yaml
+tag: v2.7.1
+```
+
+To pin an exact image instead (this digest is v2.7.1), remove `tag:` and set `digest:` under `image:`:
+
+```yaml
+digest: sha256:5d9352d7a5d850f8950e0791a5ca4e7cba4f3329b679599e7fe2b2eb2ed8e18b
+```
+
+Use either `tag:` or `digest:`, not both. When you are ready to update a pinned app, change the pinned value and redeploy. See the [DigitalOcean app spec reference](https://docs.digitalocean.com/products/app-platform/reference/app-spec/) for details.
+
 Docker images built directly from source require a BuildKit secret named `npmrc`
 containing your GitHub Packages registry configuration and a token with the
 `read:packages` scope:
@@ -164,8 +188,10 @@ Add to your Claude Desktop `claude_desktop_config.json`:
 
 The image listens on `0.0.0.0` inside the container (`MCP_HTTP_HOST`) and defaults to `AUTH_MODE=gateway`. Publish the port on loopback and pass the S2S secret. In gateway mode, NinjaOne credentials arrive on each request as `X-Ninja-*` headers; they are not read from the environment.
 
+`$HOME/.npmrc` must contain your GitHub Packages registry configuration for `@wyre-ai` on `npm.pkg.github.com` and a token with the `read:packages` scope.
+
 ```bash
-docker build -t ninjaone-mcp .
+DOCKER_BUILDKIT=1 docker build --secret id=npmrc,src=$HOME/.npmrc -t ninjaone-mcp .
 docker run \
   -e CONDUIT_S2S_SECRET="$CONDUIT_S2S_SECRET" \
   -p 127.0.0.1:8080:8080 \
