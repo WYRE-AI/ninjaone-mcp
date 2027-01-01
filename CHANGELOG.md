@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### Documentation
+
+- Updated the README with the BuildKit `npmrc` secret required for local Docker builds, migration instructions for existing DigitalOcean apps, and instructions for pinning the DigitalOcean image to a release tag or digest.
+
 ### Added
 
 - **Read-only `patches` domain.** Four tools over NinjaOne's patch reports, which

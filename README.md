@@ -40,6 +40,32 @@ A Model Context Protocol (MCP) server for interacting with NinjaOne, featuring a
 > and a valid `X-Gateway-S2S` signature on `/mcp` (see [HTTP authentication](#http-authentication)).
 > The MCP endpoint is `/mcp`; `/health` is an unauthenticated liveness probe.
 
+**Existing DigitalOcean apps:** Apps created from the old spec built from source using a `GITHUB_TOKEN` build variable. That build variable is no longer used, and rebuilds of those apps will now fail. Edit your existing app's spec: in the DigitalOcean console, open **App Settings > App Spec**, or save the current spec with `doctl apps spec get <app-id> > app.yaml`. Remove the service's `github` and `dockerfile_path`, remove the old `GITHUB_TOKEN` build variable, and add the following image source. Keep your other environment variables, secrets, and settings. Save the console changes, or apply the edited file with `doctl apps update <app-id> --spec app.yaml`. Don't apply this repository's `.do/app.yaml` directly: it is a deployment template wrapped in `spec:` and does not contain your app's environment variable values.
+
+```yaml
+image:
+  registry_type: GHCR
+  registry: wyre-ai
+  repository: ninjaone-mcp
+  tag: latest
+```
+
+Alternatively, the **Deploy to DO** button above creates a **new** app; it does not update your existing app. Set the new app's environment variables and secrets from the old app (the old `GITHUB_TOKEN` is no longer needed), then move any custom domains or client connections to the new app. Once you have verified that the new app works, delete the old app.
+
+**Pinning the DigitalOcean image:** The deploy spec (`.do/app.yaml`) uses `latest` by default. For production, we recommend pinning to a specific release. Set `tag:` to a release tag, for example:
+
+```yaml
+tag: v2.7.1
+```
+
+To pin an exact image instead (this digest is v2.7.1), remove `tag:` and set `digest:` under `image:`:
+
+```yaml
+digest: sha256:5d9352d7a5d850f8950e0791a5ca4e7cba4f3329b679599e7fe2b2eb2ed8e18b
+```
+
+Use either `tag:` or `digest:`, not both. When you are ready to update a pinned app, change the pinned value and redeploy. See the [DigitalOcean app spec reference](https://docs.digitalocean.com/products/app-platform/reference/app-spec/) for details.
+
 Docker images built directly from source require a BuildKit secret named `npmrc`
 containing your GitHub Packages registry configuration and a token with the
 `read:packages` scope:
@@ -164,8 +190,10 @@ Add to your Claude Desktop `claude_desktop_config.json`:
 
 The image listens on `0.0.0.0` inside the container (`MCP_HTTP_HOST`) and defaults to `AUTH_MODE=gateway`. Publish the port on loopback and pass the S2S secret. In gateway mode, NinjaOne credentials arrive on each request as `X-Ninja-*` headers; they are not read from the environment.
 
+`$HOME/.npmrc` must contain your GitHub Packages registry configuration for `@wyre-ai` on `npm.pkg.github.com` and a token with the `read:packages` scope.
+
 ```bash
-docker build -t ninjaone-mcp .
+DOCKER_BUILDKIT=1 docker build --secret id=npmrc,src="$HOME/.npmrc" -t ninjaone-mcp .
 docker run \
   -e CONDUIT_S2S_SECRET="$CONDUIT_S2S_SECRET" \
   -p 127.0.0.1:8080:8080 \
